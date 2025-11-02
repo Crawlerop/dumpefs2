@@ -40,7 +40,17 @@ if __name__ == "__main__":
     os.makedirs(args.out_folder, exist_ok=True)
     
     block_size = args.block_size or detect_block_size(args.in_filename)
+    dump_size = os.path.getsize(args.in_filename)
+    
+    if dump_size % 0x210 == 0:
+        oob_start = dump_size // 0x210 * 0x200
+    else:
+        oob_start = None
+    
     print("block_size:", hex(block_size))
+    
+    if oob_start is not None:
+        print("oob_start:", hex(oob_start))
 
     while (chunk := in_file.read(block_size)):
         try:
@@ -60,17 +70,25 @@ if __name__ == "__main__":
     else:
         raise ValueError("Failed to detect a partition table.")
 
-    for p in partTable.partitions:
+    for i, p in enumerate(partTable.partitions):
         in_file.seek(p.start)
-        size = p.length if p.length >= 0 else None
         
-        if p.name in ["EFS2", "EFS2APPS"] and size is None:
-            data = in_file.read()
-            size = compute_efs2_size(data)
-            data = data[:size]
-            
+        next_start = (
+            partTable.partitions[i+1].start
+            if i < (len(partTable.partitions)-1)
+            else oob_start or dump_size
+        )
+        
+        if p.length <= 0:
+            if p.name in ["EFS2", "EFS2APPS"]:
+                data = in_file.read()
+                size = compute_efs2_size(data)
+            else:
+                size = next_start - p.start
         else:
-            data = in_file.read(size)
+            size = p.length
+            
+        data = in_file.read(size)
         
         open(os.path.join(args.out_folder, f"{p.name}.bin"), "wb").write(data)
         print(f"Saved {p.name}.bin (start: {hex(p.start)} size: {hex(size)})")
