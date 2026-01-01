@@ -86,7 +86,7 @@ class CEFSPM(PageManager):
         self.super: CEFSFactory
 
         cluster = 0
-        page = self._base_offset // self.super.page_size
+        page = 0
 
         fs_page_start = (((self.super.page_size << 3) + self.super.cefs_page_count + -1) // (self.super.page_size << 3)) + 1
 
